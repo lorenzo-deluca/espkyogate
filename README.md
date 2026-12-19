@@ -35,7 +35,7 @@ For discussions, questions, and community support, you can join the conversation
 ➡️ [**Join the discussion here: Bentel KYO32 Alarm System Integration**](https://community.home-assistant.io/t/bentel-kyo32-alarm-system-integration)
 
 ## Hardware Connections
-I strongly recommend using an **ESP32** Based board, like this one https://it.aliexpress.com/item/4001340660273.html.
+I strongly recommend using an **ESP32** Based board, like this one https://it.aliexpress.com/item/1005013228901612.html.
 
 Model detection is automatic via firmware version query on first connection.
 
@@ -56,8 +56,8 @@ Model detection is automatic via firmware version query on first connection.
 
 ### Components
 
-- ESP32 board (e.g., [ESP32 DevKit](https://it.aliexpress.com/item/4001340660273.html))
-- [MAX3232 RS-232 to TTL adapter](https://it.aliexpress.com/item/696400942.html) with DB9 connector
+- ESP32 board (e.g., [ESP32 DevKit](https://it.aliexpress.com/item/1005013228901612.html))
+- [MAX3232 RS-232 to TTL adapter](https://it.aliexpress.com/item/1005006220311651.html) with DB9 connector
 - 12V to USB converter for panel-powered operation (recommended for battery backup)
 
 ### Wiring
