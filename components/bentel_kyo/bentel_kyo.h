@@ -332,6 +332,7 @@ class BentelKyo : public PollingComponent, public uart::UARTDevice {
   bool zone_state_[KYO_MAX_ZONES]{};
   bool zone_tamper_[KYO_MAX_ZONES]{};
   bool partition_alarm_[KYO_MAX_PARTITIONS]{};
+  bool partition_alarm_changed_{false};  // since the alarm panels were last published
   bool warn_mains_failure_{false};
   bool warn_bpi_missing_{false};
   bool warn_fuse_fault_{false};
