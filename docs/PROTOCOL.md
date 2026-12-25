@@ -847,8 +847,9 @@ regions beyond the ones mapped above:
 
 **Privacy note for scan logs:** a KYO8 sweep captures personal data — event-log
 timestamps, code and phone-book names, an ASCII PIN near `0x2E76` and BCD phone
-digits near `0x0109`. Redact these regions before attaching scan output to a
-public issue.
+digits near `0x0109`. `memory_scan` masks the PIN and the phone digits
+(`0x0109`-`0x0111`); redact the rest before attaching scan output to a public
+issue.
 
 ---
 
@@ -1309,6 +1310,10 @@ Read as: F0 09 15 04 00 12 (4 bytes)
 
 Example response: `30 30 30 30` = ASCII "0000" (default subscriber code).
 
+`memory_scan` masks these bytes, and also `0x151F`-`0x1522`, where the 22-byte
+shift of the KYO32G would put them (not confirmed on a panel). On KYO32G and
+KYO8W `0x1509` is part of the partition status at `0x1502` and stays visible.
+
 ### 10.20 Panel Mode (0x01E6-0x01E8)
 
 3 bytes of panel status/mode information.
@@ -1520,13 +1525,13 @@ KyoUnit during upload/download operations. Subject to the same
 | `0x01E9` | 64B | Partition configuration (8 × 10 bytes) | Yes |
 | `0x0229` | 175B | Code configuration/permissions (24 codes) | No |
 | `0x02DB` | 5B | Panel options | No |
-| `0x02F8` | 216B | ARC phone numbers (digits + config) | No |
+| `0x02F8` | 216B | ARC phone numbers (digits + config) | No — masked by `memory_scan` |
 | `0x03D0` | ~1362B | Event routing (Contact ID) | No |
 | `0x0D27` | ~1792B | Event log (256 slots × 7B, circular buffer) | Yes |
 | `0xF004` | 11B | Sensor status (realtime) | Yes |
 | `0xF008` | ? | Unknown status register | No |
 | `0x1503` | 6B | System status flags | No |
-| `0x1509` | 4B | ARC subscriber code (ASCII) | No |
+| `0x1509` | 4B | ARC subscriber code (ASCII) | No — masked by `memory_scan` |
 | `0x14EA` | 1B | Unknown (near partition status) | No |
 | `0x14E7` | 1B | Unknown session control (seen after event-log sweep) | No |
 | `0x14EC` | 19B | Partition status (KYO32 non-G) | Yes |
