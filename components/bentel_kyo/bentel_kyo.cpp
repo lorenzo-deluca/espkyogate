@@ -651,10 +651,10 @@ bool BentelKyo::parse_sensor_status_(const uint8_t *rx, int count) {
 
   // Parse partition alarm
   for (int i = 0; i < KYO_MAX_PARTITIONS; i++) {
-    if (is_kyo8)
-      this->partition_alarm_[i] = (rx[9] >> i) & 1;
-    else
-      this->partition_alarm_[i] = (rx[15] >> i) & 1;
+    bool alarm = ((is_kyo8 ? rx[9] : rx[15]) >> i) & 1;
+    if (alarm != this->partition_alarm_[i])
+      this->partition_alarm_changed_ = true;
+    this->partition_alarm_[i] = alarm;
   }
 
   // Parse warnings
@@ -712,8 +712,9 @@ bool BentelKyo::parse_partition_status_(const uint8_t *rx, int count) {
     return false;
   }
 
-  // Check cache
-  bool changed = this->force_publish_ || (count != this->partition_cache_len_) ||
+  // Check cache. The alarm bits come from the sensor status, so they can change while this
+  // frame stays the same: the alarm panels must be published then too.
+  bool changed = this->force_publish_ || this->partition_alarm_changed_ || (count != this->partition_cache_len_) ||
                  (memcmp(rx, this->partition_cache_, count) != 0);
   memcpy(this->partition_cache_, rx, count);
   this->partition_cache_len_ = count;
@@ -769,6 +770,7 @@ bool BentelKyo::parse_partition_status_(const uint8_t *rx, int count) {
   }
 
   this->force_publish_ = false;
+  this->partition_alarm_changed_ = false;
   this->publish_binary_sensors_();
   this->publish_alarm_panels_();
   return true;
