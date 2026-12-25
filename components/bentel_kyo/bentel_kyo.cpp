@@ -187,30 +187,7 @@ void BentelKyo::loop() {
       ok = this->parse_sensor_status_(this->serial_rx_buf_, count);
       if (ok) {
         // Chain: immediately send partition status query
-        const uint8_t *cmd;
-        int cmd_len;
-        if (this->alarm_model_ == AlarmModel::KYO_8 || this->alarm_model_ == AlarmModel::KYO_4 ||
-            this->alarm_model_ == AlarmModel::KYO_8G) {
-          cmd = CMD_GET_PARTITION_KYO8; cmd_len = sizeof(CMD_GET_PARTITION_KYO8);
-        } else if (this->alarm_model_ == AlarmModel::KYO_32) {
-          // KYO32 non-G reads partition status at 0x14EC. Using the KYO32G 0x1502
-          // register here returns FF padding, which the parser reads as all-disarmed
-          // (issue #118, regression from unifying the two commands). KYO8W is NOT in
-          // this branch: it was hardware-confirmed on the 0x1502 register in #109.
-          //
-          // Some non-G panels are the other way around (issue #122): 0x14EC comes back
-          // completely unmapped and 0x1502 is the one that works. partition_addr_use_alt_
-          // is learned at runtime in the case 2 handler below when that's detected.
-          if (this->partition_addr_use_alt_) {
-            cmd = CMD_GET_PARTITION_KYO32G; cmd_len = sizeof(CMD_GET_PARTITION_KYO32G);
-          } else {
-            cmd = CMD_GET_PARTITION_KYO32; cmd_len = sizeof(CMD_GET_PARTITION_KYO32);
-          }
-        } else {
-          // KYO32G and KYO8W both read partition status at 0x1502.
-          cmd = CMD_GET_PARTITION_KYO32G; cmd_len = sizeof(CMD_GET_PARTITION_KYO32G);
-        }
-        this->send_command_async_(cmd, cmd_len, 2);
+        this->send_command_async_(this->partition_status_command_(), 6, 2);
         return;  // Don't update health yet — wait for partition response
       }
       break;
@@ -701,6 +678,28 @@ bool BentelKyo::partition_status_looks_unmapped_(const uint8_t *rx, int count) c
   return partition_status_bits_all_absent(rx);
 }
 
+const uint8_t *BentelKyo::partition_status_command_() const {
+  switch (this->alarm_model_) {
+    case AlarmModel::KYO_4:
+    case AlarmModel::KYO_8:
+    case AlarmModel::KYO_8G:
+      return CMD_GET_PARTITION_KYO8;
+    case AlarmModel::KYO_32:
+      // KYO32 non-G reads partition status at 0x14EC. Using the KYO32G 0x1502
+      // register here returns FF padding, which the parser reads as all-disarmed
+      // (issue #118, regression from unifying the two commands). KYO8W is NOT in
+      // this branch: it was hardware-confirmed on the 0x1502 register in #109.
+      //
+      // Some non-G panels are the other way around (issue #122): 0x14EC comes back
+      // completely unmapped and 0x1502 is the one that works. partition_addr_use_alt_
+      // is learned at runtime in loop() when that's detected.
+      return this->partition_addr_use_alt_ ? CMD_GET_PARTITION_KYO32G : CMD_GET_PARTITION_KYO32;
+    default:
+      // KYO32G and KYO8W both read partition status at 0x1502.
+      return CMD_GET_PARTITION_KYO32G;
+  }
+}
+
 bool BentelKyo::parse_partition_status_(const uint8_t *rx, int count) {
   bool is_kyo8 = (this->alarm_model_ == AlarmModel::KYO_8 || this->alarm_model_ == AlarmModel::KYO_4 ||
                   this->alarm_model_ == AlarmModel::KYO_8G);
@@ -881,6 +880,28 @@ void BentelKyo::publish_alarm_panels_() {
 // Commands
 // ========================================
 
+bool BentelKyo::read_arming_masks_(uint8_t *total, uint8_t *partial, uint8_t *partial_d0) {
+  if (!this->model_detected_) {
+    ESP_LOGE(TAG, "Command not sent: the panel has not been detected yet");
+    return false;
+  }
+
+  const uint8_t *cmd = this->partition_status_command_();
+  const int expected_len = cmd == CMD_GET_PARTITION_KYO8 ? RESP_PARTITION_KYO8 : RESP_PARTITION_KYO32;
+  uint8_t rx[255];
+  for (int attempt = 0; attempt < 3; attempt++) {
+    int count = this->send_message_(cmd, 6, rx);
+    if (partition_status_frame_valid(rx, count, cmd, expected_len)) {
+      *total = rx[6];
+      *partial = rx[7];
+      *partial_d0 = rx[8];
+      return true;
+    }
+  }
+  ESP_LOGE(TAG, "Command not sent: could not read how the partitions are armed, try again");
+  return false;
+}
+
 void BentelKyo::arm_partition(uint8_t partition, uint8_t arm_type) {
   if (partition < 1 || partition > KYO_MAX_PARTITIONS) {
     ESP_LOGE(TAG, "Invalid partition %d (1-%d)", partition, KYO_MAX_PARTITIONS);
@@ -891,14 +912,16 @@ void BentelKyo::arm_partition(uint8_t partition, uint8_t arm_type) {
   uint8_t cmd[11] = {0x0F, 0x00, 0xF0, 0x03, 0x00, 0x02, 0x00, 0x00, 0x00, 0xCC, 0xFF};
 
   // Read current arming state to preserve other partitions
-  uint8_t total_mask = 0x00, partial_mask = 0x00, partial_d0_mask = 0x00;
-  for (int i = 0; i < KYO_MAX_PARTITIONS; i++) {
-    if (this->partition_armed_total_[i]) total_mask |= (1 << i);
-    if (this->partition_armed_partial_[i]) partial_mask |= (1 << i);
-    if (this->partition_armed_partial_delay0_[i]) partial_d0_mask |= (1 << i);
-  }
+  uint8_t total_mask, partial_mask, partial_d0_mask;
+  if (!this->read_arming_masks_(&total_mask, &partial_mask, &partial_d0_mask))
+    return;
 
   uint8_t bit = 1 << (partition - 1);
+  // ESPHome only arms a disarmed partition, but it checks the last published state
+  if ((total_mask | partial_mask | partial_d0_mask) & bit) {
+    ESP_LOGW(TAG, "Partition %d is already armed: disarm it first to change mode", partition);
+    return;
+  }
   if (arm_type == 1)       // total (Away)
     total_mask |= bit;
   else if (arm_type == 2)  // partial (Stay/Home)
@@ -925,12 +948,9 @@ void BentelKyo::disarm_partition(uint8_t partition) {
   uint8_t cmd[11] = {0x0F, 0x00, 0xF0, 0x03, 0x00, 0x02, 0x00, 0x00, 0x00, 0xFF, 0xFF};
 
   // Read current arming state, clear this partition from all modes
-  uint8_t total_mask = 0x00, partial_mask = 0x00, partial_d0_mask = 0x00;
-  for (int i = 0; i < KYO_MAX_PARTITIONS; i++) {
-    if (this->partition_armed_total_[i]) total_mask |= (1 << i);
-    if (this->partition_armed_partial_[i]) partial_mask |= (1 << i);
-    if (this->partition_armed_partial_delay0_[i]) partial_d0_mask |= (1 << i);
-  }
+  uint8_t total_mask, partial_mask, partial_d0_mask;
+  if (!this->read_arming_masks_(&total_mask, &partial_mask, &partial_d0_mask))
+    return;
 
   // Remove this partition from whichever mask it's in
   uint8_t clear = ~(1 << (partition - 1));
@@ -952,12 +972,9 @@ void BentelKyo::arm_all_partitions(uint8_t arm_type) {
   uint8_t cmd[11] = {0x0F, 0x00, 0xF0, 0x03, 0x00, 0x02, 0x00, 0x00, 0x00, 0xCC, 0xFF};
 
   // Build masks from current state
-  uint8_t total_mask = 0x00, partial_mask = 0x00, partial_d0_mask = 0x00;
-  for (int i = 0; i < KYO_MAX_PARTITIONS; i++) {
-    if (this->partition_armed_total_[i]) total_mask |= (1 << i);
-    if (this->partition_armed_partial_[i]) partial_mask |= (1 << i);
-    if (this->partition_armed_partial_delay0_[i]) partial_d0_mask |= (1 << i);
-  }
+  uint8_t total_mask, partial_mask, partial_d0_mask;
+  if (!this->read_arming_masks_(&total_mask, &partial_mask, &partial_d0_mask))
+    return;
 
   // Set all registered partition bits
   for (auto *panel : this->alarm_panels_) {

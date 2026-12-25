@@ -205,6 +205,12 @@ class BentelKyo : public PollingComponent, public uart::UARTDevice {
   // states, so this only happens when the register queried isn't mapped on this panel.
   // Used to auto-fallback KYO_32 from 0x14EC to 0x1502 at runtime (issue #122).
   bool partition_status_looks_unmapped_(const uint8_t *rx, int count) const;
+  // 6-byte request that reads the partition status on the current model
+  const uint8_t *partition_status_command_() const;
+  // Reads from the panel how every partition is armed now. An arming command sets all of
+  // them at once, so building it from the last poll could disarm a partition armed since.
+  // Returns false if the state cannot be read: the command must then not be sent.
+  bool read_arming_masks_(uint8_t *total, uint8_t *partial, uint8_t *partial_d0);
   void send_command_async_(const uint8_t *cmd, int cmd_len, uint8_t pending_op, uint32_t timeout_ms = 200);
   void handle_serial_failure_();
   int send_message_(const uint8_t *cmd, int cmd_len, uint8_t *response, uint32_t timeout_ms = SERIAL_TIMEOUT_MS);
