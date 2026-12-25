@@ -136,3 +136,17 @@ jobs:
             echo "Expected config validation to fail for output_number > 16"
             exit 1
           fi
+      - name: Validate disarm_all without the configured code
+        run: |
+          for config in \
+            tests/test_invalid_disarm_all_with_codes.yaml \
+            tests/test_invalid_internal_disarm_all_web_server.yaml; do
+            if esphome config "$config" > config.log 2>&1; then
+              cat config.log
+              echo "Expected config validation to fail for $config"
+              exit 1
+            fi
+            cat config.log
+            # Fail on any other error, so the test can't pass for the wrong reason
+            grep -q "disarm_all disarms every partition" config.log
+          done

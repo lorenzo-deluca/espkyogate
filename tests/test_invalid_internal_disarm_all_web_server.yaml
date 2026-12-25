@@ -1,0 +1,62 @@
+# Test: internal disarm_all button that web_server exposes should fail validation
+# Validates: internal does not exempt the button when web_server has include_internal
+
+external_components:
+  - source:
+      type: local
+      path: ../components
+    components: [bentel_kyo]
+
+esp32:
+  board: esp32dev
+  framework:
+    type: esp-idf
+    version: recommended
+
+esphome:
+  name: test-invalid-internal-disarm
+  friendly_name: Test Invalid Internal Disarm
+
+uart:
+  id: uart_bus
+  tx_pin: GPIO5
+  rx_pin: GPIO4
+  baud_rate: 9600
+  data_bits: 8
+  parity: EVEN
+
+logger:
+  level: DEBUG
+  baud_rate: 0
+
+api:
+
+ota:
+  platform: esphome
+
+wifi:
+  ssid: "test_ssid"
+  password: "test_password"
+
+web_server:
+  port: 80
+  include_internal: true
+
+bentel_kyo:
+  id: kyo
+  uart_id: uart_bus
+
+alarm_control_panel:
+  - platform: bentel_kyo
+    bentel_kyo_id: kyo
+    name: "House"
+    partition: 1
+    codes:
+      - "1234"
+
+button:
+  - platform: bentel_kyo
+    bentel_kyo_id: kyo
+    type: disarm_all
+    name: "Disarm All"
+    internal: true
