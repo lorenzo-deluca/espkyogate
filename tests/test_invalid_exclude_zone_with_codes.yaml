@@ -1,0 +1,58 @@
+# Test: exclude_zone button with a code-protected panel should fail validation
+# Validates: the button is rejected unless allow_without_code is set
+
+external_components:
+  - source:
+      type: local
+      path: ../components
+    components: [bentel_kyo]
+
+esp32:
+  board: esp32dev
+  framework:
+    type: esp-idf
+    version: recommended
+
+esphome:
+  name: test-invalid-exclude-zone-code
+  friendly_name: Test Invalid Exclude Zone Code
+
+uart:
+  id: uart_bus
+  tx_pin: GPIO5
+  rx_pin: GPIO4
+  baud_rate: 9600
+  data_bits: 8
+  parity: EVEN
+
+logger:
+  level: DEBUG
+  baud_rate: 0
+
+api:
+
+ota:
+  platform: esphome
+
+wifi:
+  ssid: "test_ssid"
+  password: "test_password"
+
+bentel_kyo:
+  id: kyo
+  uart_id: uart_bus
+
+alarm_control_panel:
+  - platform: bentel_kyo
+    bentel_kyo_id: kyo
+    name: "House"
+    partition: 1
+    codes:
+      - "1234"
+
+button:
+  - platform: bentel_kyo
+    bentel_kyo_id: kyo
+    type: exclude_zone
+    name: "Exclude Zone 1"
+    zone_number: 1
