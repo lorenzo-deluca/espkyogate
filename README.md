@@ -676,7 +676,7 @@ automation:
 
 ### Why Presets Instead of Alarm Control Panel Calls?
 
-The `alarm_control_panel` entities control **one partition at a time**. To arm 3 partitions, you'd need 3 separate service calls, each sending a command to the panel. This creates race conditions — the second command may overwrite the first before the panel processes it.
+The `alarm_control_panel` entities control **one partition at a time**. To arm 3 partitions, you'd need 3 separate service calls, each sending a command to the panel. Each command sets all partitions at once, so the component first reads from the panel how they are armed now, and does not send the command if it cannot. This keeps the other partitions as they are, but a change made at the keypad in that instant can still be overwritten.
 
 Preset buttons send **one command** with all partition modes simultaneously. Use the alarm control panel entities for viewing partition state on dashboards and for occasional per-partition ad-hoc control.
 
