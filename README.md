@@ -455,7 +455,9 @@ alarm_control_panel:
 
 When codes are configured, **disarm always requires a valid code**. HA automatically shows a numeric keypad on the alarm panel card. Arming does not require a code by default — set `requires_code_to_arm: true` to also require it for arm actions.
 
-> **Note**: Code protection only applies to the `alarm_control_panel` entities in HA. Arm preset buttons bypass code validation — they call the hub directly.
+> **Note**: Code protection only applies to the `alarm_control_panel` entities in HA. Buttons cannot ask for a code — they call the hub directly:
+> - `disarm_all` is rejected at validation when a panel has `codes`, unless you set `allow_without_code: true` on the button. Buttons that only on-device automations can press (`internal: true`, or just an `id`) are accepted.
+> - `arm_preset` is **not** checked: it disarms, without a code, every partition that is set to `disarm` or not listed.
 
 ### Arming Modes and the "Internal" Zone Attribute
 
@@ -506,7 +508,7 @@ button:
 | `arm_all_away` | Arm all registered partitions in Away mode |
 | `arm_all_home` | Arm all registered partitions in Home/Stay mode |
 | `arm_all_night` | Arm all registered partitions in Night mode |
-| `disarm_all` | Disarm all registered partitions |
+| `disarm_all` | Disarm all registered partitions. Needs `allow_without_code: true` if a panel has `codes` (see [Code Protection](#code-protection)) |
 | `arm_preset` | Arm/disarm specific partitions with per-partition mode selection |
 
 ### Event Log

@@ -2,10 +2,22 @@
 
 import esphome.codegen as cg
 import esphome.config_validation as cv
+import esphome.final_validate as fv
 from esphome.components import button
-from esphome.const import CONF_ID, CONF_TYPE, ENTITY_CATEGORY_CONFIG
+from esphome.const import (
+    CONF_COMMAND_TOPIC,
+    CONF_ID,
+    CONF_INCLUDE_INTERNAL,
+    CONF_INTERNAL,
+    CONF_PLATFORM,
+    CONF_STATE_TOPIC,
+    CONF_TYPE,
+    ENTITY_CATEGORY_CONFIG,
+    __version__ as ESPHOME_VERSION,
+)
 
 from . import bentel_kyo_ns, BentelKyo, CONF_BENTEL_KYO_ID
+from .alarm_control_panel import CONF_CODES
 
 BentelKyoRereadConfigButton = bentel_kyo_ns.class_(
     "BentelKyoRereadConfigButton", button.Button, cg.Component
@@ -68,6 +80,7 @@ CONF_PARTITIONS = "partitions"
 CONF_OUTPUT_NUMBER = "output_number"
 CONF_PULSE_TIME = "pulse_time"
 CONF_ZONE_NUMBER = "zone_number"
+CONF_ALLOW_WITHOUT_CODE = "allow_without_code"
 
 BUTTON_TYPES = {
     "reread_config": (BentelKyoRereadConfigButton, "mdi:refresh", ENTITY_CATEGORY_CONFIG),
@@ -134,6 +147,13 @@ def _button_schema(type_str):
         .extend(cv.COMPONENT_SCHEMA)
     )
 
+    if type_str == "disarm_all":
+        base = base.extend(
+            {
+                cv.Optional(CONF_ALLOW_WITHOUT_CODE, default=False): cv.boolean,
+            }
+        )
+
     if type_str == "arm_preset":
         base = base.extend(
             {
@@ -170,6 +190,45 @@ CONFIG_SCHEMA = cv.typed_schema(
     {t: _button_schema(t) for t in BUTTON_TYPES},
     key=CONF_TYPE,
 )
+
+
+def _is_exposed(config, full_config):
+    """Whether the button can be pressed from outside the device."""
+    if not config.get(CONF_INTERNAL, False):
+        return True
+    # MQTT serves an internal entity that sets its own topic
+    if config.get(CONF_COMMAND_TOPIC) or config.get(CONF_STATE_TOPIC):
+        return True
+    web_server = full_config.get("web_server")
+    if web_server is None:
+        return False
+    # Before 2026.11.0 web_server let internal buttons be pressed by URL
+    return web_server.get(CONF_INCLUDE_INTERNAL, False) or cv.Version.parse(
+        ESPHOME_VERSION
+    ) < cv.Version(2026, 11, 0)
+
+
+def _final_validate_disarm_all(config):
+    """A button can't ask for a code: don't let it silently bypass the panels' codes."""
+    if config[CONF_TYPE] != "disarm_all" or config[CONF_ALLOW_WITHOUT_CODE]:
+        return config
+
+    full_config = fv.full_config.get()
+    has_codes = any(
+        panel[CONF_PLATFORM] == "bentel_kyo" and panel.get(CONF_CODES)
+        for panel in full_config.get("alarm_control_panel", [])
+    )
+    if has_codes and _is_exposed(config, full_config):
+        raise cv.Invalid(
+            f"disarm_all disarms every partition without asking for a code, but an "
+            f"alarm_control_panel has '{CONF_CODES}' configured. Remove this button, or "
+            f"set '{CONF_ALLOW_WITHOUT_CODE}: true' on it to accept that anyone who can "
+            f"press it can disarm the alarm."
+        )
+    return config
+
+
+FINAL_VALIDATE_SCHEMA = _final_validate_disarm_all
 
 
 async def to_code(config):
