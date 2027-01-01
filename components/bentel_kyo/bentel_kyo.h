@@ -8,8 +8,10 @@
 
 #pragma once
 
+#include "code_lockout.h"
 #include "esphome/core/component.h"
 #include "esphome/core/log.h"
+#include "esphome/core/preferences.h"
 #include "esphome/core/time.h"
 #include "esphome/components/uart/uart.h"
 #include "esphome/components/binary_sensor/binary_sensor.h"
@@ -263,6 +265,15 @@ class BentelKyo : public PollingComponent, public uart::UARTDevice {
   // State publishing
   void publish_binary_sensors_();
   void publish_alarm_panels_();
+
+  // Limit on the alarm codes that can be tried, shared by all the alarm panels
+  void setup_code_lockout_();
+  void record_wrong_code_(uint8_t partition);
+  // Forget the wrong codes of the partitions where this code is as powerful as any other
+  bool can_forgive_(uint8_t partition, const optional<std::string> &code) const;
+  void forgive_wrong_codes_(const optional<std::string> &code);
+  CodeLockout code_lockout_;
+  ESPPreferenceObject code_failures_pref_;
 
   // Registered entities
   std::vector<BentelKyoAlarmPanel *> alarm_panels_;

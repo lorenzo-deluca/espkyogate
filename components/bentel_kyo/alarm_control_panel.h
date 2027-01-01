@@ -9,9 +9,7 @@
 #pragma once
 
 #include "bentel_kyo.h"
-#include "code_lockout.h"
 #include "esphome/components/alarm_control_panel/alarm_control_panel.h"
-#include "esphome/core/preferences.h"
 
 #include <vector>
 #include <string>
@@ -33,6 +31,9 @@ class BentelKyoAlarmPanel : public alarm_control_panel::AlarmControlPanel, publi
   void add_code(const std::string &code) { this->codes_.push_back(code); }
   void set_requires_code_to_arm(bool code_to_arm) { this->requires_code_to_arm_ = code_to_arm; }
 
+  const std::vector<std::string> &get_codes() const { return this->codes_; }
+  bool is_code_valid(const optional<std::string> &code) const;
+
   // Restores state to unknown
   void invalidate_state();
 
@@ -46,17 +47,13 @@ class BentelKyoAlarmPanel : public alarm_control_panel::AlarmControlPanel, publi
 
  protected:
   void control(const alarm_control_panel::AlarmControlPanelCall &call) override;
-  bool is_code_valid_(const optional<std::string> &code) const;
   // Validates the code and limits the attempts; logs the reason when it is refused
   bool check_code_(const optional<std::string> &code, const char *action);
-  void save_code_failures_();
 
   BentelKyo *parent_{nullptr};
   uint8_t partition_{1};  // 1-based
   std::vector<std::string> codes_;
   bool requires_code_to_arm_{false};
-  CodeLockout code_lockout_;
-  ESPPreferenceObject code_failures_pref_;
 };
 
 }  // namespace bentel_kyo
