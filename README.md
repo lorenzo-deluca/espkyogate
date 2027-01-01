@@ -153,10 +153,12 @@ bentel_kyo:
   id: kyo
   uart_id: uart_bus
 
-# NTP time source (required for sync_datetime button)
+# Time source (required for sync_datetime button)
+# Home Assistant sends the time over the encrypted API. SNTP also works, but it is not
+# authenticated: someone on the network could set a wrong time on the alarm panel.
 time:
-  - platform: sntp
-    id: sntp_time
+  - platform: homeassistant
+    id: ha_time
 
 # ========================================
 # Alarm Control Panel (one per partition)

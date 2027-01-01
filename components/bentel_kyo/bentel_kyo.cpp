@@ -10,6 +10,7 @@
 #include "alarm_control_panel.h"
 #include "cp437.h"
 #include "partition_status.h"
+#include "esphome/core/application.h"
 #include "esphome/core/version.h"
 #include <cstdlib>
 #include <ctime>
@@ -1164,14 +1165,22 @@ void BentelKyo::update_datetime(uint8_t day, uint8_t month, uint16_t year,
 }
 
 void BentelKyo::sync_datetime_from_ntp() {
-  // Get current local time from the system clock (synced by SNTP if configured)
-  auto now = ESPTime::from_epoch_local(::time(nullptr));
+  // Get current local time from the system clock, set by the configured time source
+  const time_t timestamp = ::time(nullptr);
+  auto now = ESPTime::from_epoch_local(timestamp);
   if (!now.is_valid()) {
-    ESP_LOGW(TAG, "NTP time not available yet, cannot sync datetime");
+    ESP_LOGW(TAG, "Time not available yet, cannot sync datetime");
+    return;
+  }
+  // The panel dates its event log with this clock. A time source such as SNTP can be
+  // spoofed: at least refuse a time that is certainly wrong.
+  if (timestamp < App.get_build_time()) {
+    ESP_LOGW(TAG, "Not syncing datetime: %02d/%02d/%04d %02d:%02d:%02d is before this firmware was built",
+             now.day_of_month, now.month, now.year, now.hour, now.minute, now.second);
     return;
   }
 
-  ESP_LOGI(TAG, "Syncing panel datetime from NTP: %02d/%02d/%04d %02d:%02d:%02d",
+  ESP_LOGI(TAG, "Syncing panel datetime: %02d/%02d/%04d %02d:%02d:%02d",
            now.day_of_month, now.month, now.year, now.hour, now.minute, now.second);
   this->update_datetime(now.day_of_month, now.month, now.year,
                         now.hour, now.minute, now.second);
