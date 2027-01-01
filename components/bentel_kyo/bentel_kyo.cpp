@@ -1667,6 +1667,13 @@ void BentelKyo::read_panel_mode_() {
     // observable signal for that state.
     return;
   }
+  if (this->alarm_model_ == AlarmModel::KYO_32 && !this->partition_addr_confirmed_) {
+    // A firmware 2.x KYO32 may use the KYO32G map, where 0x01E6 holds code digits (see
+    // above), and that is only learned after several empty partition frames, usually later
+    // than the first config read. Wait for 0x14EC to prove the non-G map; the periodic
+    // re-read picks the value up then.
+    return;
+  }
   uint8_t rx[255];
   int count = this->read_register_(0x01E6, 0x02, rx, 300);
   if (count < 6 + 2) {
