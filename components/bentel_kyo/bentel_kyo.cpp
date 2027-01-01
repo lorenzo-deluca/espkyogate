@@ -159,6 +159,7 @@ void BentelKyo::loop() {
 
   // Log serial trace if enabled
   if (this->serial_trace_ && count > 0) {
+    // Only status and version requests are sent this way: they hold no secrets
     char hex[format_hex_pretty_size(sizeof(this->serial_rx_buf_))];
     ESP_LOGI(TAG, "RX [%d bytes]: %s", count,
              format_hex_pretty_to(hex, this->serial_rx_buf_, count, '.'));
@@ -350,7 +351,7 @@ void BentelKyo::read_event_log() {
 
 void BentelKyo::memory_scan() {
   ESP_LOGI(TAG, "Memory scan requested — dumping unmapped config regions (issue #113)...");
-  ESP_LOGI(TAG, "Access codes and phone numbers are masked as XX — see is_secret_address_()");
+  ESP_LOGI(TAG, "Access codes, phone numbers and the ARC subscriber code are masked as XX — see is_secret_address_()");
   ESP_LOGW(TAG, "Still personal: event log entries, and the zone/code/phone names you chose — redact before sharing");
   this->memory_scan_pending_ = true;
   this->memory_scan_chunk_index_ = 0;
@@ -1234,9 +1235,14 @@ int BentelKyo::send_message_(const uint8_t *cmd, int cmd_len, uint8_t *response,
   memcpy(response, rx_buf, index);
 
   if (this->serial_trace_) {
-    char hex[format_hex_pretty_size(sizeof(rx_buf))];
-    ESP_LOGI(TAG, "RX [%d bytes]: %s", index,
-             format_hex_pretty_to(hex, rx_buf, index, '.'));
+    if (this->reads_secret_(cmd)) {
+      // Hide the whole answer: the checksum, or a shifted frame, could give the bytes away
+      ESP_LOGI(TAG, "RX [%d bytes]: hidden, the answer covers access codes or phone numbers", index);
+    } else {
+      char hex[format_hex_pretty_size(sizeof(rx_buf))];
+      ESP_LOGI(TAG, "RX [%d bytes]: %s", index,
+               format_hex_pretty_to(hex, rx_buf, index, '.'));
+    }
   }
 
   return index;
@@ -1888,12 +1894,24 @@ bool BentelKyo::is_secret_address_(uint16_t address) const {
     // does not use the KYO32 table below — its 0x019E window holds an unrelated,
     // still-unidentified 6-byte record structure, so masking by address alone would
     // hide mapping data on this family while leaving the actual code exposed.
-    return address >= 0x2E60 && address <= 0x2E8F;
+    // 0x0109-0x0111 holds BCD phone digits (9.3), up to the dial attempts at 0x0112.
+    return (address >= 0x2E60 && address <= 0x2E8F) || (address >= 0x0109 && address <= 0x0111);
   }
   return is_kyo32_secret_address_(address);
 }
 
-bool BentelKyo::is_kyo32_secret_address_(uint16_t address) {
+bool BentelKyo::reads_secret_(const uint8_t *cmd) const {
+  if (cmd[0] != 0xF0)  // not a read request
+    return false;
+  const uint16_t address = cmd[1] | (cmd[2] << 8);
+  for (int i = 0; i <= cmd[3]; i++) {
+    if (this->is_secret_address_(address + i))
+      return true;
+  }
+  return false;
+}
+
+bool BentelKyo::is_kyo32_secret_address_(uint16_t address) const {
   // Windows the scan masks because they hold credentials rather than layout data.
   //
   // 0x019E-0x01FE — user access codes. One 3-byte record per code slot, holding the
@@ -1905,12 +1923,17 @@ bool BentelKyo::is_kyo32_secret_address_(uint16_t address) {
   // rule that out (see 10.3). The range is the union of the two KYO32 variants, whose
   // tables sit 22 bytes apart (0x019E non-G, 0x01B4 on the G).
   //
-  // 0x02F8-0x03CF — ARC and notification phone numbers (10.24).
+  // 0x02F8-0x03E5 — ARC and notification phone numbers (10.24). They end at 0x03CF on the
+  // non-G; the rest covers the G, where the tables around them sit 22 bytes later.
+  //
+  // 0x1509-0x150C — ARC subscriber code (10.19) on the non-G; expected at 0x151F-0x1522 on
+  // the G, also 22 bytes later (not confirmed on a panel). Both are masked, except where
+  // 0x1509 is certainly part of the partition status at 0x1502 (KYO32G and KYO8W).
   //
   // Masking is deliberate rather than a warning: the scan asks users to paste its
   // output into public issues, and a warning cannot tell them which bytes to remove.
   //
-  // Both windows are mapped, so the dump loses nothing it exists to find. The one
+  // These windows are mapped, so the dump loses nothing it exists to find. The one
   // cost is that on a non-G the union of the two variants also covers 0x01E6-0x01FE,
   // i.e. panel mode (10.20) and the first 22 bytes of partition config (10.4) —
   // both documented and both read directly at runtime.
@@ -1922,7 +1945,10 @@ bool BentelKyo::is_kyo32_secret_address_(uint16_t address) {
   // G): the table base already moved 22 bytes between the two generations seen so far, so a
   // bound fitted exactly to them would fail silently on a third. The margin costs the dump
   // 0x01FF-0x020F, which on a non-G is part of partition config (10.4).
-  return (address >= 0x019E && address <= 0x020F) || (address >= 0x02F8 && address <= 0x03CF);
+  if (address >= 0x1509 && address <= 0x150C)
+    return this->alarm_model_ != AlarmModel::KYO_32G && this->alarm_model_ != AlarmModel::KYO_8W;
+  return (address >= 0x019E && address <= 0x020F) || (address >= 0x02F8 && address <= 0x03E5) ||
+         (address >= 0x151F && address <= 0x1522);
 }
 
 bool BentelKyo::memory_scan_next_() {

@@ -562,9 +562,13 @@ from the log. Typical use is comparing two dumps taken before and after
 changing a single panel setting to locate the register it lives in
 (see `docs/PROTOCOL.md`).
 
-**The dump contains personal data** — the event log, code and phone-book
-names, access PINs and phone numbers. Redact those lines before attaching a
-scan to a public issue (the log prints a reminder at scan start and end).
+Known locations of access codes, phone numbers and the ARC subscriber code are
+masked as `XX`, and the serial trace hides the answers that cover them.
+
+**The dump still contains personal data** — the event log, and code and
+phone-book names. Panel generations differ, so also check it for codes and phone
+numbers. Redact those lines before attaching a scan to a public issue (the log
+prints a reminder at scan start and end).
 
 Notes:
 - On KYO8 the first chunk (`0x0000`) is not readable and logs a warning — this
