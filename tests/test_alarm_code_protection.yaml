@@ -52,3 +52,21 @@ alarm_control_panel:
       - "9999"
     requires_code_to_arm: true
     requires_code_to_disarm: true
+
+button:
+  # Explicitly allowed to disarm without a code
+  - platform: bentel_kyo
+    bentel_kyo_id: kyo
+    type: disarm_all
+    name: "Disarm All"
+    allow_without_code: true
+  # Only on-device automations can press these
+  - platform: bentel_kyo
+    bentel_kyo_id: kyo
+    type: disarm_all
+    id: disarm_all_id_only
+  - platform: bentel_kyo
+    bentel_kyo_id: kyo
+    type: disarm_all
+    name: "Disarm All Internal"
+    internal: true
