@@ -1,5 +1,6 @@
 /*
- * Standalone unit test for partition_status_bits_all_absent() (issue #122).
+ * Standalone unit test for partition_status_bits_all_absent() (issue #122) and
+ * partition_status_frame_valid().
  *
  * Compile:  g++ -std=c++17 -o test_partition_status_fallback tests/test_partition_status_fallback.cpp && ./test_partition_status_fallback
  */
@@ -9,6 +10,7 @@
 #include <cstdio>
 
 using esphome::bentel_kyo::partition_status_bits_all_absent;
+using esphome::bentel_kyo::partition_status_frame_valid;
 
 static int tests_run = 0;
 static int tests_passed = 0;
@@ -64,6 +66,28 @@ int main() {
   {
     const uint8_t rx[] = {0, 0, 0, 0, 0, 0, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00};
     EXPECT(partition_status_bits_all_absent(rx), false);
+  }
+
+  // --- Arming commands are only built from a complete, uncorrupted frame ---
+  {
+    const uint8_t cmd[] = {0xF0, 0x68, 0x0E, 0x09, 0x00, 0x6F};
+    const uint8_t good[] = {0xF0, 0x68, 0x0E, 0x09, 0x00, 0x6F, 0x01, 0, 0, 0x0E, 0, 0, 0, 0, 0, 0, 0x0F};
+    EXPECT(partition_status_frame_valid(good, 17, cmd, 17), true);
+    EXPECT(partition_status_frame_valid(good, 16, cmd, 17), false);  // truncated
+    EXPECT(partition_status_frame_valid(good, -1, cmd, 17), false);  // no answer
+
+    uint8_t bad[17];
+    memcpy(bad, good, 17);
+    bad[6] = 0x00;  // an armed partition lost to noise
+    EXPECT(partition_status_frame_valid(bad, 17, cmd, 17), false);
+
+    memcpy(bad, good, 17);
+    bad[1] = 0x04;  // answer to another request
+    EXPECT(partition_status_frame_valid(bad, 17, cmd, 17), false);
+
+    memset(bad + 6, 0, 11);  // register not mapped: the checksum of all zeros is right
+    memcpy(bad, cmd, 6);
+    EXPECT(partition_status_frame_valid(bad, 17, cmd, 17), false);
   }
 
   std::printf("%d/%d tests passed\n", tests_passed, tests_run);
