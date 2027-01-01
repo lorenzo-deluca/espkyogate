@@ -21,7 +21,7 @@ header is included in this repository at [`tools/firmware_upgrade.h`](../tools/f
 
 | Property | Value |
 |----------|-------|
-| MCU | Freescale HCS08 MC9S08 family (8-bit, big-endian) |
+| MCU | Renesas H8S/2373 (16-bit, big-endian) |
 | Flash range | `0x2000`–`0xFFFF` (56 KB) |
 | Erased state | `0xFF` (NOR flash) |
 | Models | KYO8 family (fw ≤ 2.11) and KYO32 family (fw ≤ 2.13) |
@@ -162,7 +162,7 @@ Extract: seek to the offset and read exactly 57344 bytes.
 
 ### 4.2 Firmware Image Memory Map
 
-The raw firmware binary maps directly to HCS08 flash addresses:
+The raw firmware binary maps directly to flash addresses:
 
 ```
 File offset 0x0000 → Flash address 0x2000
