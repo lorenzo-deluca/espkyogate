@@ -21,7 +21,7 @@ header is included in this repository at [`tools/firmware_upgrade.h`](../tools/f
 
 | Property | Value |
 |----------|-------|
-| MCU | Freescale HCS08 MC9S08GB60 (8-bit, big-endian) |
+| MCU | Freescale HCS08 MC9S08 family (8-bit, big-endian) |
 | Flash range | `0x2000`–`0xFFFF` (56 KB) |
 | Erased state | `0xFF` (NOR flash) |
 | Models | KYO8 family (fw ≤ 2.11) and KYO32 family (fw ≤ 2.13) |

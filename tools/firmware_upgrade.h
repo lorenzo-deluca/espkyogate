@@ -23,7 +23,7 @@ namespace firmware_upgrade {
 // Constants
 // ============================================================================
 
-// HCS08 MC9S08GB60 flash layout
+// HCS08 MC9S08 flash layout
 static constexpr uint16_t FLASH_BASE = 0x2000;
 static constexpr uint32_t FLASH_SIZE = 0xE000;  // 56 KB
 static constexpr uint8_t  FLASH_ERASED = 0xFF;  // NOR flash erased state
