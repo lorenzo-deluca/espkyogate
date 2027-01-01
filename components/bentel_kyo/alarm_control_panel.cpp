@@ -13,8 +13,19 @@ namespace bentel_kyo {
 
 static const char *const TAG_ACP = "bentel_kyo.alarm_panel";
 
+// Preference key of the wrong code count; the partition number is added to it
+static const uint32_t CODE_FAILURES_PREF_KEY = 0x4B594F00;
+
 void BentelKyoAlarmPanel::setup() {
   ESP_LOGD(TAG_ACP, "Setting up alarm panel for partition %d", this->partition_);
+
+  if (this->codes_.empty())
+    return;
+  // Keep the count across reboots, or restarting the device would allow new attempts
+  this->code_failures_pref_ = global_preferences->make_preference<uint8_t>(CODE_FAILURES_PREF_KEY + this->partition_);
+  uint8_t failures = 0;
+  if (this->code_failures_pref_.load(&failures))
+    this->code_lockout_.restore(failures, millis());
 }
 
 void BentelKyoAlarmPanel::dump_config() {
@@ -28,7 +39,7 @@ uint32_t BentelKyoAlarmPanel::get_supported_features() const {
          alarm_control_panel::ACP_FEAT_ARM_NIGHT;
 }
 
-bool BentelKyoAlarmPanel::is_code_valid_(optional<std::string> code) const {
+bool BentelKyoAlarmPanel::is_code_valid_(const optional<std::string> &code) const {
   if (this->codes_.empty())
     return true;
   if (!code.has_value() || code.value().empty())
@@ -40,6 +51,40 @@ bool BentelKyoAlarmPanel::is_code_valid_(optional<std::string> code) const {
   return false;
 }
 
+bool BentelKyoAlarmPanel::check_code_(const optional<std::string> &code, const char *action) {
+  if (this->codes_.empty())
+    return true;
+
+  // While locked even a valid code is refused, or guessing could go on
+  const uint32_t remaining_ms = this->code_lockout_.remaining_ms(millis());
+  if (remaining_ms > 0) {
+    ESP_LOGW(TAG_ACP, "Code for %s on partition %d refused: too many wrong codes, try again in %u s", action,
+             this->partition_, (unsigned) ((remaining_ms + 999) / 1000));
+    return false;
+  }
+
+  if (this->is_code_valid_(code)) {
+    if (this->code_lockout_.failures() > 0) {
+      this->code_lockout_.reset();
+      this->save_code_failures_();
+    }
+    return true;
+  }
+
+  ESP_LOGW(TAG_ACP, "Invalid code for %s on partition %d", action, this->partition_);
+  // A missing code is not a guess
+  if (code.has_value() && !code.value().empty()) {
+    this->code_lockout_.record_failure(millis());
+    this->save_code_failures_();
+  }
+  return false;
+}
+
+void BentelKyoAlarmPanel::save_code_failures_() {
+  const uint8_t failures = this->code_lockout_.failures();
+  this->code_failures_pref_.save(&failures);
+}
+
 void BentelKyoAlarmPanel::control(const alarm_control_panel::AlarmControlPanelCall &call) {
   if (!call.get_state().has_value())
     return;
@@ -48,18 +93,14 @@ void BentelKyoAlarmPanel::control(const alarm_control_panel::AlarmControlPanelCa
   auto code = call.get_code();
 
   // Validate code for disarm (always required if codes are configured)
-  if (state == alarm_control_panel::ACP_STATE_DISARMED && !this->is_code_valid_(code)) {
-    ESP_LOGW(TAG_ACP, "Invalid code for disarm on partition %d", this->partition_);
+  if (state == alarm_control_panel::ACP_STATE_DISARMED && !this->check_code_(code, "disarm"))
     return;
-  }
 
   // Validate code for arm (only if requires_code_to_arm is set)
   if (state != alarm_control_panel::ACP_STATE_DISARMED &&
       state != alarm_control_panel::ACP_STATE_TRIGGERED &&
-      this->requires_code_to_arm_ && !this->is_code_valid_(code)) {
-    ESP_LOGW(TAG_ACP, "Invalid code for arm on partition %d", this->partition_);
+      this->requires_code_to_arm_ && !this->check_code_(code, "arm"))
     return;
-  }
 
   switch (state) {
     case alarm_control_panel::ACP_STATE_ARMED_AWAY:

@@ -108,6 +108,10 @@ jobs:
         run: |
           g++ -std=c++17 -Wall -Wextra -o test_partition_status_fallback tests/test_partition_status_fallback.cpp
           ./test_partition_status_fallback
+      - name: Compile and run code_lockout tests
+        run: |
+          g++ -std=c++17 -Wall -Wextra -o test_code_lockout tests/test_code_lockout.cpp
+          ./test_code_lockout
 
   validate-negative:
     name: Validate Invalid Config (${{ matrix.channel }})
