@@ -17,6 +17,9 @@
 namespace esphome {
 namespace bentel_kyo {
 
+// Preference key of the wrong code counts
+static const uint32_t CODE_FAILURES_PREF_KEY = 0x4B594F00;
+
 namespace {
 
 // Entity name for log messages, working across ESPHome versions:
@@ -59,6 +62,7 @@ void BentelKyo::setup() {
   ESP_LOGI(TAG, "Setting up Bentel KYO hub...");
   this->communication_ok_ = false;
   this->force_publish_ = true;
+  this->setup_code_lockout_();
 
   // Static build-time value: publish once, independently of panel communication
   if (this->component_version_sensor_ != nullptr)
@@ -444,6 +448,62 @@ void BentelKyo::update() {
 
 void BentelKyo::register_alarm_panel(BentelKyoAlarmPanel *panel) {
   this->alarm_panels_.push_back(panel);
+}
+
+// ========================================
+// Alarm code lockout
+// ========================================
+
+void BentelKyo::setup_code_lockout_() {
+  bool has_codes = false;
+  for (auto *panel : this->alarm_panels_)
+    has_codes |= panel->get_requires_code();
+  if (!has_codes)
+    return;
+  // Keep the count across reboots, or restarting the device would allow new attempts.
+  // Ask for flash: the ESP8266 default is RTC memory, which is lost without power.
+  this->code_failures_pref_ =
+      global_preferences->make_preference<CodeLockout::Failures>(CODE_FAILURES_PREF_KEY, true);
+  CodeLockout::Failures failures{};
+  if (this->code_failures_pref_.load(&failures))
+    this->code_lockout_.restore(failures, millis());
+}
+
+void BentelKyo::record_wrong_code_(uint8_t partition) {
+  this->code_lockout_.record_failure(partition, millis());
+  this->code_failures_pref_.save(&this->code_lockout_.failures());
+  // Write now instead of at the next flash_write_interval, or cutting the power would
+  // give the attempt back. The lock itself limits how often this can happen.
+  global_preferences->sync();
+}
+
+bool BentelKyo::can_forgive_(uint8_t partition, const optional<std::string> &code) const {
+  for (auto *panel : this->alarm_panels_) {
+    if (panel->get_partition() != partition)
+      continue;
+    if (!panel->is_code_valid(code))
+      return false;
+    // The wrong codes may have been guesses at another code of this partition. If that one
+    // opens more partitions, whoever knows only this code must not get new attempts at it.
+    for (const auto &other_code : panel->get_codes()) {
+      for (auto *other_panel : this->alarm_panels_) {
+        if (other_panel->is_code_valid(other_code) && !other_panel->is_code_valid(code))
+          return false;
+      }
+    }
+  }
+  return true;
+}
+
+void BentelKyo::forgive_wrong_codes_(const optional<std::string> &code) {
+  bool changed = false;
+  for (uint8_t partition = 1; partition <= CodeLockout::PARTITIONS; partition++) {
+    if (this->can_forgive_(partition, code) && this->code_lockout_.forgive(partition))
+      changed = true;
+  }
+  // No need to write this one now: losing it only makes the limit stricter
+  if (changed)
+    this->code_failures_pref_.save(&this->code_lockout_.failures());
 }
 
 void BentelKyo::register_binary_sensor(binary_sensor::BinarySensor *sensor, BinarySensorType type, uint8_t index) {

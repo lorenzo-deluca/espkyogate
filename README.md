@@ -453,7 +453,7 @@ alarm_control_panel:
 | `codes` | (none) | List of valid PIN codes (strings). Use `!secret` to avoid plaintext in YAML |
 | `requires_code_to_arm` | `false` | Require code entry to arm the partition |
 
-To prevent guessing, after 5 wrong codes in a row the panel entity refuses every code, even a valid one, for 30 seconds. Each further wrong code doubles the wait, up to 15 minutes; a valid code resets it. The count is kept for each entity and survives a restart. Keypads and keyfobs are not affected, so you can always disarm from those.
+To prevent guessing, after 5 wrong codes in a row all the panel entities refuse every code, even a valid one, for 30 seconds. Each further wrong code doubles the wait, up to 15 minutes. The wrong codes of all the partitions count together, and a valid code clears those of the partitions it opens, except where another accepted code opens more partitions than it does. The count survives a restart or a power cut. Keypads and keyfobs are not affected, so you can always disarm from those.
 
 When codes are configured, **disarm always requires a valid code**. HA automatically shows a numeric keypad on the alarm panel card. Arming does not require a code by default — set `requires_code_to_arm: true` to also require it for arm actions.
 
