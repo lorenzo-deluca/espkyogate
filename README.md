@@ -97,6 +97,14 @@ external_components:
     components: [bentel_kyo]
 ```
 
+The example `espkyogate_configuration.yaml` reads its credentials from `secrets.yaml`. Copy `secrets.example.yaml` to `secrets.yaml` (git-ignored) and put your own values there; never write them in a YAML that is tracked.
+
+If you commit to this repository, enable the hook that refuses literal credentials in YAML, once per clone:
+
+```sh
+git config core.hooksPath .githooks
+```
+
 ## Configuration
 
 ### Minimal Example

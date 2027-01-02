@@ -1,0 +1,12 @@
+#!/bin/sh
+# Refuses YAML that holds a literal credential: it must be "!secret <name>", with
+# the value in the git-ignored secrets.yaml. Also run by CI.
+# Enable once per clone: git config core.hooksPath .githooks
+# shortcut: line-based, so it misses alarm PINs in a "codes:" list and inline
+# {ssid: x} maps; switch to a YAML parser if those ever leak.
+if git grep --cached -nE \
+    '^[[:space:]]*-?[[:space:]]*[a-z_]*(ssid|password|psk|key)[[:space:]]*:[[:space:]]*[^!$#[:space:]]' \
+    -- '*.yaml' '*.yml' ':!secrets.example.yaml' | grep -v ': "test_'; then
+  echo 'Literal credential above: use "!secret <name>" and keep the value in secrets.yaml.' >&2
+  exit 1
+fi

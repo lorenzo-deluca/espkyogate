@@ -65,7 +65,7 @@ jobs:
 
   # The shipped example (espkyogate_configuration.yaml) is what users copy, but it
   # points external_components at GitHub, so it is compiled here against the
-  # checked-out component, and with the placeholder secrets.yaml it ships with.
+  # checked-out component, and with the placeholder secrets it ships with.
   example-config:
     name: Compile example config (${{ matrix.channel }})
     runs-on: ubuntu-22.04
@@ -92,6 +92,7 @@ jobs:
           sed 's#source: github://lorenzo-deluca/espkyogate#source: {type: local, path: components}#' \
             espkyogate_configuration.yaml > ci_example.yaml
           grep -q 'type: local' ci_example.yaml
+          cp secrets.example.yaml secrets.yaml
       - name: Compile espkyogate_configuration.yaml
         run: esphome compile ci_example.yaml
 
@@ -100,6 +101,8 @@ jobs:
     runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v4
+      - name: No literal credentials in YAML
+        run: .githooks/pre-commit
       - name: Compile and run decode_panel_name tests
         run: |
           g++ -std=c++17 -Wall -Wextra -o test_decode_panel_name tests/test_decode_panel_name.cpp
