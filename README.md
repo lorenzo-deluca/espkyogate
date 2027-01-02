@@ -458,7 +458,7 @@ To prevent guessing, after 5 wrong codes in a row the panel entity refuses every
 When codes are configured, **disarm always requires a valid code**. HA automatically shows a numeric keypad on the alarm panel card. Arming does not require a code by default — set `requires_code_to_arm: true` to also require it for arm actions.
 
 > **Note**: Code protection only applies to the `alarm_control_panel` entities in HA. Buttons cannot ask for a code — they call the hub directly:
-> - `disarm_all` is rejected at validation when a panel has `codes`, unless you set `allow_without_code: true` on the button. Buttons that only on-device automations can press (`internal: true`, or just an `id`) are accepted.
+> - `disarm_all` and `exclude_zone` are rejected at validation when a panel has `codes`, unless you set `allow_without_code: true` on the button. Buttons that only on-device automations can press (`internal: true`, or just an `id`) are accepted.
 > - `arm_preset` is **not** checked: it disarms, without a code, every partition that is set to `disarm` or not listed.
 
 ### Arming Modes and the "Internal" Zone Attribute

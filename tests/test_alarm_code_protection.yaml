@@ -70,3 +70,20 @@ button:
     type: disarm_all
     name: "Disarm All Internal"
     internal: true
+  - platform: bentel_kyo
+    bentel_kyo_id: kyo
+    type: exclude_zone
+    name: "Exclude Zone 1"
+    zone_number: 1
+    allow_without_code: true
+  - platform: bentel_kyo
+    bentel_kyo_id: kyo
+    type: exclude_zone
+    id: exclude_zone_1_id_only
+    zone_number: 1
+  # Including a zone only adds protection
+  - platform: bentel_kyo
+    bentel_kyo_id: kyo
+    type: include_zone
+    name: "Include Zone 1"
+    zone_number: 1

@@ -107,6 +107,16 @@ ARM_TYPE_MAP = {
     "arm_all_night": 3,
 }
 
+# Buttons that weaken the alarm: what they do, and what whoever presses them can do.
+# They are rejected if a panel has codes, see _final_validate_code_bypass().
+CODE_BYPASS_TYPES = {
+    "disarm_all": ("disarms every partition", "disarm the alarm"),
+    "exclude_zone": (
+        "takes a zone out of the alarm",
+        "stop that zone from raising the alarm",
+    ),
+}
+
 PARTITION_MODE_OPTIONS = ["away", "home", "stay", "night", "disarm"]
 
 
@@ -147,7 +157,7 @@ def _button_schema(type_str):
         .extend(cv.COMPONENT_SCHEMA)
     )
 
-    if type_str == "disarm_all":
+    if type_str in CODE_BYPASS_TYPES:
         base = base.extend(
             {
                 cv.Optional(CONF_ALLOW_WITHOUT_CODE, default=False): cv.boolean,
@@ -208,9 +218,10 @@ def _is_exposed(config, full_config):
     ) < cv.Version(2026, 11, 0)
 
 
-def _final_validate_disarm_all(config):
+def _final_validate_code_bypass(config):
     """A button can't ask for a code: don't let it silently bypass the panels' codes."""
-    if config[CONF_TYPE] != "disarm_all" or config[CONF_ALLOW_WITHOUT_CODE]:
+    type_str = config[CONF_TYPE]
+    if type_str not in CODE_BYPASS_TYPES or config[CONF_ALLOW_WITHOUT_CODE]:
         return config
 
     full_config = fv.full_config.get()
@@ -219,16 +230,17 @@ def _final_validate_disarm_all(config):
         for panel in full_config.get("alarm_control_panel", [])
     )
     if has_codes and _is_exposed(config, full_config):
+        action, risk = CODE_BYPASS_TYPES[type_str]
         raise cv.Invalid(
-            f"disarm_all disarms every partition without asking for a code, but an "
+            f"{type_str} {action} without asking for a code, but an "
             f"alarm_control_panel has '{CONF_CODES}' configured. Remove this button, or "
             f"set '{CONF_ALLOW_WITHOUT_CODE}: true' on it to accept that anyone who can "
-            f"press it can disarm the alarm."
+            f"press it can {risk}."
         )
     return config
 
 
-FINAL_VALIDATE_SCHEMA = _final_validate_disarm_all
+FINAL_VALIDATE_SCHEMA = _final_validate_code_bypass
 
 
 async def to_code(config):
